@@ -1,9 +1,46 @@
 # 框题搜（SnapAsk）
 
+<p>
+  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.1"><img alt="Release" src="https://img.shields.io/badge/Release-v1.1-4D6BFE?style=flat-square" /></a>
+  <img alt="APK Size" src="https://img.shields.io/badge/APK-~101%20KB-12B76A?style=flat-square" />
+  <img alt="Platform" src="https://img.shields.io/badge/Android-11%2B%20%7C%20HyperOS-3A56E8?style=flat-square" />
+  <img alt="Dependencies" src="https://img.shields.io/badge/Dependencies-Zero-667085?style=flat-square" />
+</p>
+
 专为 Android 平板（已在小米平板 6S Pro / HyperOS / KernelSU 实测）设计的超轻量悬浮框题工具。点击悬浮球即可冻结屏幕、框选题目，松手后自动通过系统分享发送给 DeepSeek 客户端并自动点击发送。
+
+![框题搜使用流程](docs/images/hero-workflow.png)
 
 - **APK 体积**：约 100 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
 - **低资源占用**：所有功能运行在一个 `AccessibilityService`（`SnapService`）内，使用 `TYPE_ACCESSIBILITY_OVERLAY` 窗口，**无需悬浮窗权限、无前台服务、无常驻通知**；仅在发起发送后的最多 20 秒内每 300ms 轮询一次 DeepSeek 界面，空闲时 CPU 占用为 0。
+
+---
+
+## 界面与效果预览
+
+### HyperOS 原生小窗框题效果
+
+框选松手后自动以 HyperOS 原生悬浮小窗拉起 DeepSeek 解答，底层笔记与草稿完全不遮挡（已去除状态栏等无关信息，真实平板截图渲染）：
+
+![HyperOS 小窗模式框题效果](docs/images/freeform-preview.png)
+
+### 主界面与功能设置
+
+集中展示运行状态、小窗模式开关、最近任务隐藏开关与附带提示语配置（真实平板界面合成，已移除状态栏与悬浮球遮挡）：
+
+![框题搜设置界面](docs/images/settings-ui.png)
+
+---
+
+## 工作原理
+
+```mermaid
+flowchart LR
+    A["轻点悬浮球"] --> B["隐藏球体并截屏<br/>(takeScreenshot / Root 兜底)"]
+    B --> C["全屏框选与裁剪<br/>(TYPE_ACCESSIBILITY_OVERLAY)"]
+    C --> D["经 ShotProvider 分享至 DeepSeek<br/>(开启小窗则 Root 切 Freeform)"]
+    D --> E["AutoSender 跨窗口自动点击发送<br/>(最长 20s 轮询，空闲 0 占用)"]
+```
 
 ---
 
