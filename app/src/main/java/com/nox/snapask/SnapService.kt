@@ -23,6 +23,7 @@ class SnapService : AccessibilityService() {
     private val bg = Executors.newSingleThreadExecutor()
 
     private var busy = false
+    private var captureFromLeft = false
     private var selectionOverlay: SelectionOverlay? = null
     private var activeScreenshot: Bitmap? = null
     private var calibrationOverlay: CalibrationOverlay? = null
@@ -64,10 +65,13 @@ class SnapService : AccessibilityService() {
         }
     }
 
+    fun isBubbleOnLeft(): Boolean = ::bubble.isInitialized && bubble.isOnLeftSide()
+
     fun startCapture() {
         main.post {
             if (busy || !::bubble.isInitialized) return@post
             busy = true
+            captureFromLeft = bubble.isOnLeftSide()
             calibrationOverlay?.dismiss()
             calibrationOverlay = null
             autoSender.cancel()
@@ -112,7 +116,7 @@ class SnapService : AccessibilityService() {
                 val safeW = rect.width().coerceIn(1, (src.width - safeLeft).coerceAtLeast(1))
                 val safeH = rect.height().coerceIn(1, (src.height - safeTop).coerceAtLeast(1))
                 cropped = Bitmap.createBitmap(src, safeLeft, safeTop, safeW, safeH)
-                DeepSeekSender.send(this, cropped, prefs, autoSender)
+                DeepSeekSender.send(this, cropped, prefs, autoSender, alignLeft = captureFromLeft)
             } catch (_: Throwable) {
                 main.post {
                     Toast.makeText(this, "裁剪截图失败", Toast.LENGTH_SHORT).show()

@@ -178,6 +178,12 @@ class BubbleController(
         snapToEdge()
     }
 
+    fun isOnLeftSide(): Boolean {
+        val b = wm.currentWindowMetrics.bounds
+        val center = params.x + viewSizePx / 2
+        return center < b.width() / 2
+    }
+
     private fun clampToBounds(p: WindowManager.LayoutParams, w: Int, h: Int) {
         val marginY = dp(24f).toInt()
         val maxY = (h - viewSizePx - dp(16f).toInt()).coerceAtLeast(marginY)

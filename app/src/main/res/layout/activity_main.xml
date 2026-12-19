@@ -474,7 +474,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="以悬浮小窗拉起 DeepSeek，不遮挡当前笔记或题目页面（需 Root）"
+                            android:text="以悬浮小窗在触发侧（左/右）拉起 DeepSeek，不遮挡当前页面（需 Root）"
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>

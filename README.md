@@ -55,8 +55,9 @@ flowchart LR
    - 使用系统分享（`ACTION_SEND`，`image/png`）配合内置只读 `ShotProvider` 将裁剪截图安全传给 DeepSeek（`com.deepseek.chat.ShareProxyActivity`），并附带自定义提示语（`EXTRA_TEXT`）。
    - **实测行为（DeepSeek versionCode 309）**：若 DeepSeek 当前处于某个对话中，分享图片会**直接发送到当前对话**；若 DeepSeek 未打开/无当前对话（冷启动），则会**新建对话**并解答。
    - 缓存目录 `cache/shots/` 仅保留最近 3 张临时截图；若目标应用不支持直接分享，则自动回退保存到相册 `Pictures/框题搜/`。
-4. **小窗模式打开 DeepSeek（v1.1 新增）**：
+4. **小窗模式打开 DeepSeek（v1.1 新增，v1.2 升级左右自适应）**：
    - 开启后，无论是冷启动还是 DeepSeek 原本处于全屏后台，都会通过 Root（`am start -W --windowingMode 5`）将其切换为 **HyperOS 原生悬浮小窗**拉起并发送题目，不会遮挡当前正在书写的笔记或试卷（无 Root 时自动回退为标准 Android Freeform `launchBounds`）。
+   - **触发侧自动停靠（v1.2）**：根据悬浮球触发时的位置自动调用 `cmd activity task resize` 将小窗停靠在屏幕对应一侧——**左侧触发 → 小窗悬浮在屏幕左侧**，**右侧触发 → 小窗悬浮在屏幕右侧**（保留小窗原有尺寸与纵向位置）。
    - 自动发送模块支持跨多窗口（`AccessibilityService.getWindows()`）检索小窗节点，即使底层笔记应用处于焦点状态也能准确点击发送。
 5. **在最近任务中隐藏（v1.1 新增）**：
    - 可随时动态开启 / 关闭（`AppTask.setExcludeFromRecents`），开启后在系统最近任务列表中隐藏「框题搜」卡片，切换应用更清爽且避免误划掉。

@@ -214,13 +214,14 @@ class MainActivity : Activity() {
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (prefs.openInSmallWindow) {
+                val alignLeft = SnapService.instance?.isBubbleOnLeft() ?: false
                 moveTaskToBack(true)
                 bg.execute {
-                    val rootOk = RootShell.launchPackageInFreeform(this, pkg)
+                    val rootOk = RootShell.launchPackageInFreeform(this, pkg, alignLeft)
                     main.post {
                         if (!rootOk) {
                             try {
-                                startActivity(launch, DeepSeekSender.buildFallbackFreeformOptions(this))
+                                startActivity(launch, DeepSeekSender.buildFallbackFreeformOptions(this, alignLeft))
                             } catch (_: Throwable) {
                                 Toast.makeText(this, "无法打开 DeepSeek", Toast.LENGTH_SHORT).show()
                                 return@post

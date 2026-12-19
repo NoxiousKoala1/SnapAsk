@@ -5,8 +5,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 object RootShell {
 
@@ -133,19 +135,88 @@ object RootShell {
     }
 
     private val SAFE_COMPONENT_REGEX = Regex("^[a-zA-Z0-9_.\$]+/[a-zA-Z0-9_.\$]+$")
+    private val TASK_BOUNDS_REGEX = Regex("""taskId=(\d+):.*bounds=\[(\d+),(\d+)\]\[(\d+),(\d+)\]""")
 
     /**
      * Launches or converts the target package's main task into Freeform (small-window) mode
-     * (WINDOWING_MODE_FREEFORM = 5) via root shell `am start -W --windowingMode 5`.
+     * (WINDOWING_MODE_FREEFORM = 5) via root shell, then docks it to the left or right side
+     * matching the bubble's trigger side.
      */
-    fun launchPackageInFreeform(ctx: Context, pkg: String): Boolean {
+    fun launchPackageInFreeform(ctx: Context, pkg: String, alignLeft: Boolean = false): Boolean {
         val comp = ctx.packageManager.getLaunchIntentForPackage(pkg)?.component ?: return false
         val flat = comp.flattenToShortString()
         if (!SAFE_COMPONENT_REGEX.matches(flat)) return false
-        val (code, out) = exec("am start -W --windowingMode 5 -n $flat", 5)
+
+        val (code, out) = exec("am start -W --windowingMode 5 -n $flat; echo '---STACK---'; cmd activity stack list", 6)
         if (code != 0 || out.contains("Error:", ignoreCase = true) || out.contains("Exception", ignoreCase = true)) {
             return false
         }
+
+        val stackText = out.substringAfter("---STACK---", "")
+        var taskInfo = findTaskBounds(stackText, pkg)
+        if (taskInfo == null) {
+            // Cold launch may briefly lag before stack list reflects the new task
+            try {
+                Thread.sleep(120)
+            } catch (_: InterruptedException) {
+            }
+            val (c2, stack2) = exec("cmd activity stack list", 4)
+            if (c2 == 0) {
+                taskInfo = findTaskBounds(stack2, pkg)
+            }
+        }
+
+        if (taskInfo != null) {
+            val (taskId, curL, curT, curR, curB) = taskInfo
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val screen = wm.currentWindowMetrics.bounds
+            val screenW = screen.width().coerceAtLeast(1)
+            val screenH = screen.height().coerceAtLeast(1)
+
+            var curW = curR - curL
+            var curH = curB - curT
+            var targetT = curT
+            if (curW < 400 || curW >= (screenW * 0.85f).toInt() || curH < 400 || curH > screenH) {
+                // Fallback sensible portrait freeform size if current bounds look fullscreen/invalid
+                curW = if (screenW > screenH) (screenW * 0.33f).toInt() else (screenW * 0.72f).toInt()
+                curH = if (screenW > screenH) (screenH * 0.87f).toInt() else (screenH * 0.65f).toInt()
+                targetT = (screenH - curH) / 2
+            }
+
+            val marginX = (screenW * 0.02f).toInt().coerceIn(36, 80)
+            val newL: Int
+            val newR: Int
+            if (alignLeft) {
+                newL = marginX
+                newR = (newL + curW).coerceAtMost(screenW)
+            } else {
+                newR = (screenW - marginX).coerceAtLeast(curW)
+                newL = (newR - curW).coerceAtLeast(0)
+            }
+            val newT = targetT.coerceIn(48, (screenH - curH).coerceAtLeast(48))
+            val newB = (newT + curH).coerceAtMost(screenH)
+
+            if (abs(curL - newL) > 24 || abs(curT - newT) > 24) {
+                exec("cmd activity task resize $taskId $newL $newT $newR $newB", 4)
+            }
+        }
         return true
+    }
+
+    private data class TaskBounds(val taskId: Int, val l: Int, val t: Int, val r: Int, val b: Int)
+
+    private fun findTaskBounds(stackList: String, pkg: String): TaskBounds? {
+        val prefix = "$pkg/"
+        for (line in stackList.lineSequence()) {
+            if (!line.contains(prefix)) continue
+            val m = TASK_BOUNDS_REGEX.find(line) ?: continue
+            val tid = m.groupValues[1].toIntOrNull() ?: continue
+            val l = m.groupValues[2].toIntOrNull() ?: continue
+            val t = m.groupValues[3].toIntOrNull() ?: continue
+            val r = m.groupValues[4].toIntOrNull() ?: continue
+            val b = m.groupValues[5].toIntOrNull() ?: continue
+            return TaskBounds(tid, l, t, r, b)
+        }
+        return null
     }
 }

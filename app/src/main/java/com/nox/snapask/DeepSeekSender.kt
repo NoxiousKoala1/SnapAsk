@@ -25,7 +25,8 @@ object DeepSeekSender {
         ctx: Context,
         bitmap: Bitmap,
         prefs: Prefs,
-        autoSender: AutoSender?
+        autoSender: AutoSender?,
+        alignLeft: Boolean = false
     ) {
         val dsPkg = prefs.dsPackage
         val prompt = prefs.prompt.trim()
@@ -56,7 +57,7 @@ object DeepSeekSender {
         if (resolved == null) {
             val savedOk = saveToGallery(ctx, bitmap)
             val rootFreeformOk = if (smallWindow) {
-                RootShell.launchPackageInFreeform(ctx, dsPkg)
+                RootShell.launchPackageInFreeform(ctx, dsPkg, alignLeft)
             } else {
                 false
             }
@@ -72,7 +73,7 @@ object DeepSeekSender {
                     if (launch != null) {
                         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         try {
-                            val opts = if (smallWindow) buildFallbackFreeformOptions(ctx) else null
+                            val opts = if (smallWindow) buildFallbackFreeformOptions(ctx, alignLeft) else null
                             ctx.startActivity(launch, opts)
                         } catch (_: Throwable) {
                         }
@@ -91,14 +92,14 @@ object DeepSeekSender {
         // HyperOS native freeform window via root before delivering ACTION_SEND.
         var fallbackOptions: Bundle? = null
         if (smallWindow) {
-            val rootOk = RootShell.launchPackageInFreeform(ctx, dsPkg)
+            val rootOk = RootShell.launchPackageInFreeform(ctx, dsPkg, alignLeft)
             if (rootOk) {
                 try {
                     Thread.sleep(100)
                 } catch (_: InterruptedException) {
                 }
             } else {
-                fallbackOptions = buildFallbackFreeformOptions(ctx)
+                fallbackOptions = buildFallbackFreeformOptions(ctx, alignLeft)
             }
         }
 
@@ -122,23 +123,24 @@ object DeepSeekSender {
         }
     }
 
-    fun buildFallbackFreeformOptions(ctx: Context): Bundle? {
+    fun buildFallbackFreeformOptions(ctx: Context, alignLeft: Boolean = false): Bundle? {
         return try {
             val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val b = wm.currentWindowMetrics.bounds
             val sw = b.width().coerceAtLeast(1)
             val sh = b.height().coerceAtLeast(1)
+            val marginX = (sw * 0.02f).toInt().coerceIn(36, 80)
             val rect = if (sw > sh) {
-                // Landscape tablet: compact phone-proportioned floating window on right side
+                // Landscape tablet: compact phone-proportioned floating window docked left or right
                 val fw = (sw * 0.34f).toInt().coerceAtLeast(600)
                 val fh = (sh * 0.86f).toInt().coerceAtLeast(900)
-                val left = (sw - fw - (sw * 0.04f).toInt()).coerceAtLeast(0)
+                val left = if (alignLeft) marginX else (sw - fw - marginX).coerceAtLeast(0)
                 val top = ((sh - fh) / 2).coerceAtLeast(48)
                 Rect(left, top, left + fw, top + fh)
             } else {
                 val fw = (sw * 0.72f).toInt().coerceAtLeast(540)
                 val fh = (sh * 0.65f).toInt().coerceAtLeast(800)
-                val left = ((sw - fw) / 2).coerceAtLeast(0)
+                val left = if (alignLeft) marginX else (sw - fw - marginX).coerceAtLeast(0)
                 val top = ((sh - fh) / 2).coerceAtLeast(64)
                 Rect(left, top, left + fw, top + fh)
             }
