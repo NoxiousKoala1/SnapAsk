@@ -1,0 +1,78 @@
+# 框题搜（DeepSeekSnap）
+
+专为 Android 平板（已在小米平板 6S Pro / HyperOS / KernelSU 实测）设计的超轻量悬浮框题工具。点击悬浮球即可冻结屏幕、框选题目，松手后自动通过系统分享发送给 DeepSeek 客户端并自动点击发送。
+
+- **APK 体积**：约 97 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
+- **低资源占用**：所有功能运行在一个 `AccessibilityService`（`SnapService`）内，使用 `TYPE_ACCESSIBILITY_OVERLAY` 窗口，**无需悬浮窗权限、无前台服务、无常驻通知**；仅在发起发送后的最多 20 秒内每 300ms 轮询一次 DeepSeek 界面，空闲时 CPU 占用为 0。
+
+---
+
+## 功能特性
+
+1. **轻巧悬浮球**：支持拖动、松手自动吸附左右边缘、空闲 2.5 秒后自动半透明（0.55）。
+   - **轻点**：隐藏悬浮球 → 截取屏幕 → 进入框选模式。
+   - **长按**：打开设置页面。
+   - **下拉快捷磁贴**：可随时一键开启 / 隐藏悬浮球。
+2. **全屏框选层**：支持实时尺寸角标、返回键取消、顶部「全屏」按钮与「✕」取消按钮；可切换「松手即发送」或「选完点确认发送」。
+3. **直连 DeepSeek 官方客户端**：
+   - 使用系统分享（`ACTION_SEND`，`image/png`）配合内置只读 `ShotProvider` 将裁剪截图安全传给 DeepSeek（`com.deepseek.chat.ShareProxyActivity`），并附带自定义提示语（`EXTRA_TEXT`）。
+   - **实测行为（DeepSeek versionCode 309）**：若 DeepSeek 当前处于某个对话中，分享图片会**直接发送到当前对话**；若 DeepSeek 未打开/无当前对话（冷启动），则会**新建对话**并解答。
+   - 缓存目录 `cache/shots/` 仅保留最近 3 张临时截图；若目标应用不支持直接分享，则自动回退保存到相册 `Pictures/框题搜/`。
+4. **自动点击发送与校准兜底**：
+   - 优先通过无障碍节点树匹配 DeepSeek 发送按钮（`id=chat_send` / `desc="发送"`）并自动点击（支持无障碍点击与手势点击兜底）。
+   - 已避开平板横屏下 DeepSeek 左侧栏的搜索框（`搜索对话内容...`），不会误填提示语。
+   - 支持按横/竖屏分别校准备用发送坐标；超时未找到按钮时会输出节点树到 `Android/data/com.nox.snapask/files/last_dump.txt` 方便排查。
+
+---
+
+## 安装与首次设置（HyperOS + KernelSU）
+
+1. 安装 `dist/SnapAsk-v1.0.apk`。
+2. 打开 **KernelSU 管理器** → 超级用户 → 为「**框题搜**」授予 Root 权限。
+3. 打开「框题搜」，点击「**Root 一键开启**」无障碍服务。
+   - 该操作会同时自动授予 `WRITE_SECURE_SETTINGS`（后续开机或服务意外关闭时可静默恢复）和 MIUI/HyperOS 后台弹出界面权限（`appops 10021 allow`）。
+4. 在 App 内点击「打开设置」检查 HyperOS 权限：建议允许「**后台弹出界面**」，省电策略改为「**无限制**」。
+5. **第一次框选发送时**，HyperOS 会弹出系统关联启动确认框「`框题搜 想要打开 DeepSeek，是否允许？`」，请选择「**始终允许**」。
+
+---
+
+## 使用方法
+
+1. 在任意学习/文档/浏览器界面，**轻点悬浮球**。
+2. 在冻结的画面上**拖动框选题目**：
+   - 默认开启「松手即发送」：松手后自动跳转 DeepSeek 并发送。
+   - 若关闭「松手即发送」：松手后可点选框下方的「✓ 发送」或「↺ 重选」。
+   - 顶部可点「全屏」发送整张屏幕，或点「✕」/ 按返回键取消。
+3. 如需调整提示语、发送前等待时间（默认 1200ms）或 DeepSeek 包名，**长按悬浮球**即可进入设置页。
+
+---
+
+## 发送按钮校准
+
+当 DeepSeek 更新界面导致自动识别不到发送按钮时：
+
+1. 长按悬浮球打开「框题搜」设置页。
+2. 点击「**校准发送按钮**」（会自动打开 DeepSeek）。
+3. 1.5 秒后出现半透明引导层，**点按 DeepSeek 发送按钮所在位置**即可保存（横屏与竖屏坐标独立保存）。
+
+---
+
+## 从源码构建
+
+项目已配置腾讯云 Gradle 镜像与阿里云 Maven 镜像（`settings.gradle.kts`），Windows PowerShell 构建命令如下：
+
+```powershell
+$env:JAVA_HOME = 'D:\DevTools\jdk-17'
+$env:ANDROID_HOME = 'D:\DevTools\Android'
+$env:GRADLE_USER_HOME = 'D:\DevTools\gradle-home'
+cd d:\A\AI\projects\APPs\DeepSeekSnap
+.\gradlew.bat assembleRelease --no-daemon
+```
+
+产物路径：`app\build\outputs\apk\release\app-release.apk`（已同步复制到 `dist\SnapAsk-v1.0.apk`）。
+
+---
+
+## 为什么没有使用 LSPosed？
+
+本项目通过 `AccessibilityService`（`takeScreenshot` + `TYPE_ACCESSIBILITY_OVERLAY` + 节点点击）配合系统原生 `ACTION_SEND` 分享即可完整实现低占用框选与自动发送，不依赖 Hook DeepSeek 内部混淆类，因此在 DeepSeek 频繁版本更新时兼容性更稳、维护成本更低。

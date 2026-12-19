@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">框题搜</string>
+    <string name="app_subtitle">悬浮框选题目 · 一键发送到 DeepSeek</string>
+    <string name="tile_label">框题搜悬浮球</string>
+    <string name="a11y_desc">仅用于在屏幕上显示悬浮球、框选截图，并在 DeepSeek 界面自动填充提示语和点击发送按钮。</string>
+    <string name="section_status">运行状态</string>
+    <string name="section_settings">功能设置</string>
+    <string name="section_advanced">高级与校准</string>
+    <string name="default_prompt">请解答这道题，给出详细的解题思路、步骤和最终答案。</string>
+</resources>
