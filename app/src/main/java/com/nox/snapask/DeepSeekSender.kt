@@ -1,15 +1,19 @@
 package com.nox.snapask
 
+import android.app.ActivityOptions
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.WindowManager
 import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
@@ -26,6 +30,7 @@ object DeepSeekSender {
         val dsPkg = prefs.dsPackage
         val prompt = prefs.prompt.trim()
         val delayMs = prefs.preSendDelayMs
+        val smallWindow = prefs.openInSmallWindow
 
         val shotFile = saveShotToCache(ctx, bitmap)
         if (shotFile == null) {
@@ -50,6 +55,11 @@ object DeepSeekSender {
         val resolved = intent.resolveActivity(ctx.packageManager)
         if (resolved == null) {
             val savedOk = saveToGallery(ctx, bitmap)
+            val rootFreeformOk = if (smallWindow) {
+                RootShell.launchPackageInFreeform(ctx, dsPkg)
+            } else {
+                false
+            }
             main.post {
                 val msg = if (savedOk) {
                     "DeepSeek 不支持直接分享，图片已保存到相册"
@@ -57,12 +67,15 @@ object DeepSeekSender {
                     "DeepSeek 不支持直接分享，且保存到相册失败"
                 }
                 Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-                val launch = ctx.packageManager.getLaunchIntentForPackage(dsPkg)
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
-                        ctx.startActivity(launch)
-                    } catch (_: Throwable) {
+                if (!rootFreeformOk) {
+                    val launch = ctx.packageManager.getLaunchIntentForPackage(dsPkg)
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        try {
+                            val opts = if (smallWindow) buildFallbackFreeformOptions(ctx) else null
+                            ctx.startActivity(launch, opts)
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
             }
@@ -74,9 +87,28 @@ object DeepSeekSender {
         } catch (_: Throwable) {
         }
 
+        // If small-window mode is enabled, pre-launch / convert DeepSeek's main task into
+        // HyperOS native freeform window via root before delivering ACTION_SEND.
+        var fallbackOptions: Bundle? = null
+        if (smallWindow) {
+            val rootOk = RootShell.launchPackageInFreeform(ctx, dsPkg)
+            if (rootOk) {
+                try {
+                    Thread.sleep(100)
+                } catch (_: InterruptedException) {
+                }
+            } else {
+                fallbackOptions = buildFallbackFreeformOptions(ctx)
+            }
+        }
+
         main.post {
             try {
-                ctx.startActivity(intent)
+                if (fallbackOptions != null) {
+                    ctx.startActivity(intent, fallbackOptions)
+                } else {
+                    ctx.startActivity(intent)
+                }
                 if (prefs.autoClickSend) {
                     autoSender?.start(dsPkg, prompt, delayMs)
                 }
@@ -87,6 +119,32 @@ object DeepSeekSender {
                     Toast.LENGTH_LONG
                 ).show()
             }
+        }
+    }
+
+    fun buildFallbackFreeformOptions(ctx: Context): Bundle? {
+        return try {
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val b = wm.currentWindowMetrics.bounds
+            val sw = b.width().coerceAtLeast(1)
+            val sh = b.height().coerceAtLeast(1)
+            val rect = if (sw > sh) {
+                // Landscape tablet: compact phone-proportioned floating window on right side
+                val fw = (sw * 0.34f).toInt().coerceAtLeast(600)
+                val fh = (sh * 0.86f).toInt().coerceAtLeast(900)
+                val left = (sw - fw - (sw * 0.04f).toInt()).coerceAtLeast(0)
+                val top = ((sh - fh) / 2).coerceAtLeast(48)
+                Rect(left, top, left + fw, top + fh)
+            } else {
+                val fw = (sw * 0.72f).toInt().coerceAtLeast(540)
+                val fh = (sh * 0.65f).toInt().coerceAtLeast(800)
+                val left = ((sw - fw) / 2).coerceAtLeast(0)
+                val top = ((sh - fh) / 2).coerceAtLeast(64)
+                Rect(left, top, left + fw, top + fh)
+            }
+            ActivityOptions.makeBasic().setLaunchBounds(rect).toBundle()
+        } catch (_: Throwable) {
+            null
         }
     }
 

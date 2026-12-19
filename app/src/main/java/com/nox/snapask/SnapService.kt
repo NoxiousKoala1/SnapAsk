@@ -157,7 +157,11 @@ class SnapService : AccessibilityService() {
     private fun openMain() {
         try {
             val intent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                var flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                if (prefs.hideFromRecents) {
+                    flags = flags or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                }
+                addFlags(flags)
             }
             startActivity(intent)
         } catch (_: Throwable) {

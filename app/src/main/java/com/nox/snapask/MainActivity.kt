@@ -1,6 +1,7 @@
 package com.nox.snapask
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -37,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var swBubble: Switch
     private lateinit var swReleaseSend: Switch
     private lateinit var swAutoSend: Switch
+    private lateinit var swSmallWindow: Switch
+    private lateinit var swHideRecents: Switch
     private lateinit var edtPrompt: EditText
     private lateinit var edtDelay: EditText
     private lateinit var edtPkg: EditText
@@ -52,6 +55,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        applyExcludeFromRecents(prefs.hideFromRecents)
         bindViews()
         loadPrefsIntoViews()
         bindListeners()
@@ -60,6 +64,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        applyExcludeFromRecents(prefs.hideFromRecents)
         // If we have WRITE_SECURE_SETTINGS and service was disabled, restore silently
         if (SnapService.instance == null && !RootShell.isServiceEnabledInSettings(this)) {
             if (RootShell.enableA11yNoRoot(this)) {
@@ -72,6 +77,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        applyExcludeFromRecents(prefs.hideFromRecents)
         saveTextFields()
     }
 
@@ -95,6 +101,8 @@ class MainActivity : Activity() {
         swBubble = findViewById(R.id.swBubble)
         swReleaseSend = findViewById(R.id.swReleaseSend)
         swAutoSend = findViewById(R.id.swAutoSend)
+        swSmallWindow = findViewById(R.id.swSmallWindow)
+        swHideRecents = findViewById(R.id.swHideRecents)
         edtPrompt = findViewById(R.id.edtPrompt)
         edtDelay = findViewById(R.id.edtDelay)
         edtPkg = findViewById(R.id.edtPkg)
@@ -107,6 +115,8 @@ class MainActivity : Activity() {
         swBubble.isChecked = prefs.bubbleEnabled
         swReleaseSend.isChecked = prefs.releaseToSend
         swAutoSend.isChecked = prefs.autoClickSend
+        swSmallWindow.isChecked = prefs.openInSmallWindow
+        swHideRecents.isChecked = prefs.hideFromRecents
         edtPrompt.setText(prefs.prompt)
         edtDelay.setText(prefs.preSendDelayMs.toString())
         edtPkg.setText(prefs.dsPackage)
@@ -164,6 +174,24 @@ class MainActivity : Activity() {
             prefs.autoClickSend = checked
         }
 
+        swSmallWindow.setOnCheckedChangeListener { _, checked ->
+            prefs.openInSmallWindow = checked
+            if (checked && rootChecked && !hasRoot) {
+                Toast.makeText(
+                    this,
+                    "HyperOS 小窗依赖 Root，请在 KernelSU 中为「框题搜」授权",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        swHideRecents.setOnCheckedChangeListener { _, checked ->
+            prefs.hideFromRecents = checked
+            applyExcludeFromRecents(checked)
+            val tip = if (checked) "已在最近任务中隐藏「框题搜」" else "已恢复在最近任务中显示"
+            Toast.makeText(this, tip, Toast.LENGTH_SHORT).show()
+        }
+
         val focusSaver = View.OnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) saveTextFields()
         }
@@ -178,17 +206,36 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "请先开启无障碍服务", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val launch = packageManager.getLaunchIntentForPackage(prefs.dsPackage)
+            val pkg = prefs.dsPackage
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
             if (launch == null) {
-                Toast.makeText(this, "未找到 DeepSeek（${prefs.dsPackage}）", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "未找到 DeepSeek（$pkg）", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try {
-                startActivity(launch)
-                main.postDelayed({ SnapService.instance?.showCalibration() }, 1500)
-            } catch (_: Throwable) {
-                Toast.makeText(this, "无法打开 DeepSeek", Toast.LENGTH_SHORT).show()
+            if (prefs.openInSmallWindow) {
+                moveTaskToBack(true)
+                bg.execute {
+                    val rootOk = RootShell.launchPackageInFreeform(this, pkg)
+                    main.post {
+                        if (!rootOk) {
+                            try {
+                                startActivity(launch, DeepSeekSender.buildFallbackFreeformOptions(this))
+                            } catch (_: Throwable) {
+                                Toast.makeText(this, "无法打开 DeepSeek", Toast.LENGTH_SHORT).show()
+                                return@post
+                            }
+                        }
+                        main.postDelayed({ SnapService.instance?.showCalibration() }, 1200)
+                    }
+                }
+            } else {
+                try {
+                    startActivity(launch)
+                    main.postDelayed({ SnapService.instance?.showCalibration() }, 1500)
+                } catch (_: Throwable) {
+                    Toast.makeText(this, "无法打开 DeepSeek", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
@@ -201,6 +248,16 @@ class MainActivity : Activity() {
             }
             moveTaskToBack(true)
             main.postDelayed({ SnapService.instance?.startCapture() }, 350)
+        }
+    }
+
+    private fun applyExcludeFromRecents(exclude: Boolean) {
+        try {
+            val am = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+            am.appTasks?.forEach { task ->
+                task.setExcludeFromRecents(exclude)
+            }
+        } catch (_: Throwable) {
         }
     }
 

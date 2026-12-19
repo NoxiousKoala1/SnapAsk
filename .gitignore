@@ -4,4 +4,4 @@ build/
 *.iml
 local.properties
 *.apk
-!dist/*.apk
+dist/

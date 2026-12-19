@@ -1,8 +1,8 @@
-# 框题搜（DeepSeekSnap）
+# 框题搜（SnapAsk）
 
 专为 Android 平板（已在小米平板 6S Pro / HyperOS / KernelSU 实测）设计的超轻量悬浮框题工具。点击悬浮球即可冻结屏幕、框选题目，松手后自动通过系统分享发送给 DeepSeek 客户端并自动点击发送。
 
-- **APK 体积**：约 97 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
+- **APK 体积**：约 100 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
 - **低资源占用**：所有功能运行在一个 `AccessibilityService`（`SnapService`）内，使用 `TYPE_ACCESSIBILITY_OVERLAY` 窗口，**无需悬浮窗权限、无前台服务、无常驻通知**；仅在发起发送后的最多 20 秒内每 300ms 轮询一次 DeepSeek 界面，空闲时 CPU 占用为 0。
 
 ---
@@ -18,7 +18,12 @@
    - 使用系统分享（`ACTION_SEND`，`image/png`）配合内置只读 `ShotProvider` 将裁剪截图安全传给 DeepSeek（`com.deepseek.chat.ShareProxyActivity`），并附带自定义提示语（`EXTRA_TEXT`）。
    - **实测行为（DeepSeek versionCode 309）**：若 DeepSeek 当前处于某个对话中，分享图片会**直接发送到当前对话**；若 DeepSeek 未打开/无当前对话（冷启动），则会**新建对话**并解答。
    - 缓存目录 `cache/shots/` 仅保留最近 3 张临时截图；若目标应用不支持直接分享，则自动回退保存到相册 `Pictures/框题搜/`。
-4. **自动点击发送与校准兜底**：
+4. **小窗模式打开 DeepSeek（v1.1 新增）**：
+   - 开启后，无论是冷启动还是 DeepSeek 原本处于全屏后台，都会通过 Root（`am start -W --windowingMode 5`）将其切换为 **HyperOS 原生悬浮小窗**拉起并发送题目，不会遮挡当前正在书写的笔记或试卷（无 Root 时自动回退为标准 Android Freeform `launchBounds`）。
+   - 自动发送模块支持跨多窗口（`AccessibilityService.getWindows()`）检索小窗节点，即使底层笔记应用处于焦点状态也能准确点击发送。
+5. **在最近任务中隐藏（v1.1 新增）**：
+   - 可随时动态开启 / 关闭（`AppTask.setExcludeFromRecents`），开启后在系统最近任务列表中隐藏「框题搜」卡片，切换应用更清爽且避免误划掉。
+6. **自动点击发送与校准兜底**：
    - 优先通过无障碍节点树匹配 DeepSeek 发送按钮（`id=chat_send` / `desc="发送"`）并自动点击（支持无障碍点击与手势点击兜底）。
    - 已避开平板横屏下 DeepSeek 左侧栏的搜索框（`搜索对话内容...`），不会误填提示语。
    - 支持按横/竖屏分别校准备用发送坐标；超时未找到按钮时会输出节点树到 `Android/data/com.nox.snapask/files/last_dump.txt` 方便排查。
@@ -27,7 +32,7 @@
 
 ## 安装与首次设置（HyperOS + KernelSU）
 
-1. 安装 `dist/SnapAsk-v1.0.apk`。
+1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.1.apk` 并安装。
 2. 打开 **KernelSU 管理器** → 超级用户 → 为「**框题搜**」授予 Root 权限。
 3. 打开「框题搜」，点击「**Root 一键开启**」无障碍服务。
    - 该操作会同时自动授予 `WRITE_SECURE_SETTINGS`（后续开机或服务意外关闭时可静默恢复）和 MIUI/HyperOS 后台弹出界面权限（`appops 10021 allow`）。
@@ -69,7 +74,7 @@ cd d:\A\AI\projects\APPs\DeepSeekSnap
 .\gradlew.bat assembleRelease --no-daemon
 ```
 
-产物路径：`app\build\outputs\apk\release\app-release.apk`（已同步复制到 `dist\SnapAsk-v1.0.apk`）。
+产物路径：`app\build\outputs\apk\release\app-release.apk`。
 
 ---
 

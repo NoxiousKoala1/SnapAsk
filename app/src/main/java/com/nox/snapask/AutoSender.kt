@@ -41,13 +41,8 @@ class AutoSender(
                 return
             }
 
-            val root = try {
-                svc.rootInActiveWindow
-            } catch (_: Throwable) {
-                null
-            }
-
-            if (root == null || root.packageName?.toString() != targetPkg) {
+            val root = findTargetRoot()
+            if (root == null) {
                 handler.postDelayed(this, POLL_INTERVAL_MS)
                 return
             }
@@ -61,10 +56,16 @@ class AutoSender(
             val screenW = bounds.width().coerceAtLeast(1)
             val screenH = bounds.height().coerceAtLeast(1)
 
+            val winRect = Rect()
+            root.getBoundsInScreen(winRect)
+            if (winRect.width() <= 0 || winRect.height() <= 0) {
+                winRect.set(0, 0, screenW, screenH)
+            }
+
             // 1. Fill prompt only into the chat input box (never sidebar search box).
             // DeepSeek natively accepts EXTRA_TEXT into the chat composer, so this is only a fallback.
             if (!promptFilled && targetPrompt.isNotEmpty()) {
-                val input = findChatInput(nodes, screenH)
+                val input = findChatInput(nodes, winRect)
                 if (input != null) {
                     val curText = input.text?.toString()?.trim().orEmpty()
                     val hint = input.hintText?.toString()?.trim().orEmpty()
@@ -90,7 +91,7 @@ class AutoSender(
             }
 
             if (!isUploading && elapsedDs >= preSendDelayMs && !sendClicked) {
-                val sendNode = findBestSendButton(nodes, screenW, screenH)
+                val sendNode = findBestSendButton(nodes, winRect)
                 if (sendNode != null) {
                     if (!sendNode.isEnabled) {
                         // Button visible but disabled (still uploading/preparing)
@@ -120,6 +121,33 @@ class AutoSender(
 
             handler.postDelayed(this, POLL_INTERVAL_MS)
         }
+    }
+
+    /**
+     * Locates DeepSeek's window root across both active fullscreen and freeform small-window
+     * modes (even if another underlying app currently holds input focus).
+     */
+    private fun findTargetRoot(): AccessibilityNodeInfo? {
+        try {
+            val activeRoot = svc.rootInActiveWindow
+            if (activeRoot != null && activeRoot.packageName?.toString() == targetPkg) {
+                return activeRoot
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val windows = svc.windows
+            if (windows != null) {
+                for (w in windows) {
+                    val r = w.root ?: continue
+                    if (r.packageName?.toString() == targetPkg) {
+                        return r
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return null
     }
 
     fun start(dsPkg: String, prompt: String, delayMs: Int) {
@@ -176,10 +204,11 @@ class AutoSender(
 
     private fun findChatInput(
         nodes: List<AccessibilityNodeInfo>,
-        screenH: Int
+        winRect: Rect
     ): AccessibilityNodeInfo? {
         val rect = Rect()
         val searchRegex = Regex("搜索|search", RegexOption.IGNORE_CASE)
+        val minCenterY = winRect.top + winRect.height() * 0.45f
         var best: AccessibilityNodeInfo? = null
         var bestY = -1
         for (n in nodes) {
@@ -190,8 +219,8 @@ class AutoSender(
             val desc = n.contentDescription?.toString().orEmpty()
             if (searchRegex.containsMatchIn(hint) || searchRegex.containsMatchIn(desc)) continue
             n.getBoundsInScreen(rect)
-            // Skip top search bars (e.g. DeepSeek tablet sidebar search at top-left)
-            if (rect.centerY() < screenH * 0.45f) continue
+            // Skip top search bars within DeepSeek's window (works in both fullscreen and freeform)
+            if (rect.centerY() < minCenterY) continue
             if (rect.centerY() > bestY) {
                 bestY = rect.centerY()
                 best = n
@@ -202,14 +231,15 @@ class AutoSender(
 
     private fun findBestSendButton(
         nodes: List<AccessibilityNodeInfo>,
-        screenW: Int,
-        screenH: Int
+        winRect: Rect
     ): AccessibilityNodeInfo? {
         var best: AccessibilityNodeInfo? = null
         var bestScore = 0
         var bestPos = -1f
         val rect = Rect()
         val stopRegex = Regex("停止|stop", RegexOption.IGNORE_CASE)
+        val winW = winRect.width().coerceAtLeast(1).toFloat()
+        val winH = winRect.height().coerceAtLeast(1).toFloat()
 
         for (n in nodes) {
             if (!n.isVisibleToUser) continue
@@ -234,8 +264,9 @@ class AutoSender(
             n.getBoundsInScreen(rect)
             if (rect.width() <= 0 || rect.height() <= 0) continue
 
-            // Prefer bottom-right on tie
-            val pos = (rect.centerX().toFloat() / screenW) + (rect.centerY().toFloat() / screenH)
+            // Prefer bottom-right within DeepSeek's window on tie
+            val pos = ((rect.centerX() - winRect.left) / winW) +
+                ((rect.centerY() - winRect.top) / winH)
             if (score > bestScore || (score == bestScore && pos > bestPos)) {
                 bestScore = score
                 bestPos = pos
@@ -274,7 +305,7 @@ class AutoSender(
 
     private fun dumpTreeToFile() {
         try {
-            val root = svc.rootInActiveWindow ?: return
+            val root = findTargetRoot() ?: svc.rootInActiveWindow ?: return
             val sb = StringBuilder()
             dumpNode(root, 0, sb)
             val dir = svc.getExternalFilesDir(null) ?: return

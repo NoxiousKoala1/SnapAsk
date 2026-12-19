@@ -131,4 +131,21 @@ object RootShell {
             ComponentName.unflattenFromString(it) == target
         }
     }
+
+    private val SAFE_COMPONENT_REGEX = Regex("^[a-zA-Z0-9_.\$]+/[a-zA-Z0-9_.\$]+$")
+
+    /**
+     * Launches or converts the target package's main task into Freeform (small-window) mode
+     * (WINDOWING_MODE_FREEFORM = 5) via root shell `am start -W --windowingMode 5`.
+     */
+    fun launchPackageInFreeform(ctx: Context, pkg: String): Boolean {
+        val comp = ctx.packageManager.getLaunchIntentForPackage(pkg)?.component ?: return false
+        val flat = comp.flattenToShortString()
+        if (!SAFE_COMPONENT_REGEX.matches(flat)) return false
+        val (code, out) = exec("am start -W --windowingMode 5 -n $flat", 5)
+        if (code != 0 || out.contains("Error:", ignoreCase = true) || out.contains("Exception", ignoreCase = true)) {
+            return false
+        }
+        return true
+    }
 }

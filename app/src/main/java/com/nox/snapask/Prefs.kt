@@ -27,6 +27,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_click_send", true)
         set(value) = sp.edit().putBoolean("auto_click_send", value).apply()
 
+    var openInSmallWindow: Boolean
+        get() = sp.getBoolean("open_in_small_window", false)
+        set(value) = sp.edit().putBoolean("open_in_small_window", value).apply()
+
+    var hideFromRecents: Boolean
+        get() = sp.getBoolean("hide_from_recents", false)
+        set(value) = sp.edit().putBoolean("hide_from_recents", value).apply()
+
     var prompt: String
         get() = sp.getString("prompt", DEFAULT_PROMPT) ?: DEFAULT_PROMPT
         set(value) = sp.edit().putString("prompt", value).apply()
