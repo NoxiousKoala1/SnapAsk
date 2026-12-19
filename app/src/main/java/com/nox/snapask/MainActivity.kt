@@ -221,7 +221,7 @@ class MainActivity : Activity() {
                     main.post {
                         if (!rootOk) {
                             try {
-                                startActivity(launch, DeepSeekSender.buildFallbackFreeformOptions(this, alignLeft))
+                                startActivity(launch, DeepSeekSender.buildFreeformOptions(this, alignLeft))
                             } catch (_: Throwable) {
                                 Toast.makeText(this, "无法打开 DeepSeek", Toast.LENGTH_SHORT).show()
                                 return@post
