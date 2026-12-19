@@ -1,8 +1,8 @@
 # 框题搜（SnapAsk）
 
 <p>
-  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.1"><img alt="Release" src="https://img.shields.io/badge/Release-v1.1-4D6BFE?style=flat-square" /></a>
-  <img alt="APK Size" src="https://img.shields.io/badge/APK-~101%20KB-12B76A?style=flat-square" />
+  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.2"><img alt="Release" src="https://img.shields.io/badge/Release-v1.2-4D6BFE?style=flat-square" /></a>
+  <img alt="APK Size" src="https://img.shields.io/badge/APK-~110%20KB-12B76A?style=flat-square" />
   <img alt="Platform" src="https://img.shields.io/badge/Android-11%2B%20%7C%20HyperOS-3A56E8?style=flat-square" />
   <img alt="Dependencies" src="https://img.shields.io/badge/Dependencies-Zero-667085?style=flat-square" />
 </p>
@@ -11,7 +11,7 @@
 
 ![框题搜使用流程](docs/images/hero-workflow.png)
 
-- **APK 体积**：约 100 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
+- **APK 体积**：约 110 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
 - **低资源占用**：所有功能运行在一个 `AccessibilityService`（`SnapService`）内，使用 `TYPE_ACCESSIBILITY_OVERLAY` 窗口，**无需悬浮窗权限、无前台服务、无常驻通知**；仅在发起发送后的最多 20 秒内每 300ms 轮询一次 DeepSeek 界面，空闲时 CPU 占用为 0。
 
 ---
@@ -20,7 +20,7 @@
 
 ### HyperOS 原生小窗框题效果
 
-框选松手后自动以 HyperOS 原生悬浮小窗拉起 DeepSeek 解答，底层笔记与草稿完全不遮挡（已去除状态栏等无关信息，真实平板截图渲染）：
+从左侧悬浮球触发框选后，DeepSeek 直接以 HyperOS 原生悬浮小窗在**屏幕左侧**弹出解答（从右侧触发则直接出现在右侧），底层题目完全不遮挡（已去除状态栏等无关信息，真实平板截图渲染）：
 
 ![HyperOS 小窗模式框题效果](docs/images/freeform-preview.png)
 
@@ -38,7 +38,7 @@
 flowchart LR
     A["轻点悬浮球"] --> B["隐藏球体并截屏<br/>(takeScreenshot / Root 兜底)"]
     B --> C["全屏框选与裁剪<br/>(TYPE_ACCESSIBILITY_OVERLAY)"]
-    C --> D["经 ShotProvider 分享至 DeepSeek<br/>(开启小窗则 Root 切 Freeform)"]
+    C --> D["经 ShotProvider 分享至 DeepSeek<br/>(开启小窗则同侧直启 Freeform)"]
     D --> E["AutoSender 跨窗口自动点击发送<br/>(最长 20s 轮询，空闲 0 占用)"]
 ```
 
@@ -70,7 +70,7 @@ flowchart LR
 
 ## 安装与首次设置（HyperOS + KernelSU）
 
-1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.1.apk` 并安装。
+1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.2.apk` 并安装。
 2. 打开 **KernelSU 管理器** → 超级用户 → 为「**框题搜**」授予 Root 权限。
 3. 打开「框题搜」，点击「**Root 一键开启**」无障碍服务。
    - 该操作会同时自动授予 `WRITE_SECURE_SETTINGS`（后续开机或服务意外关闭时可静默恢复）和 MIUI/HyperOS 后台弹出界面权限（`appops 10021 allow`）。
