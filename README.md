@@ -5,6 +5,7 @@
   <img alt="APK Size" src="https://img.shields.io/badge/APK-~118%20KB-12B76A?style=flat-square" />
   <img alt="Platform" src="https://img.shields.io/badge/Android-11%2B%20%7C%20HyperOS-3A56E8?style=flat-square" />
   <img alt="Dependencies" src="https://img.shields.io/badge/Dependencies-Zero-667085?style=flat-square" />
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-F79009?style=flat-square" /></a>
 </p>
 
 专为 Android 平板与手机（已在小米平板 6S Pro / HyperOS / KernelSU 与小米 15 / HyperOS 4.0 免 Root 环境实测）设计的超轻量悬浮框题工具。点击悬浮球即可冻结屏幕、框选题目，松手后自动通过系统分享发送给 DeepSeek 客户端并自动点击发送。
@@ -174,3 +175,9 @@ cd d:\A\AI\projects\APPs\DeepSeekSnap
 ## 为什么没有使用 LSPosed？
 
 本项目通过 `AccessibilityService`（`takeScreenshot` + `TYPE_ACCESSIBILITY_OVERLAY` + 节点点击）配合系统原生 `ACTION_SEND` 分享即可完整实现低占用框选与自动发送，不依赖 Hook DeepSeek 内部混淆类，因此在 DeepSeek 频繁版本更新时兼容性更稳、维护成本更低。
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。
