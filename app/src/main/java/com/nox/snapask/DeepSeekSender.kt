@@ -245,6 +245,28 @@ object DeepSeekSender {
         }
     }
 
+    private fun isXiaomiOs(): Boolean {
+        return try {
+            val cls = Class.forName("android.os.SystemProperties")
+            val get = cls.getMethod("get", String::class.java, String::class.java)
+            val hyper = get.invoke(null, "ro.mi.os.version.name", "") as? String
+            val miui = get.invoke(null, "ro.miui.ui.version.name", "") as? String
+            hyper?.isNotEmpty() == true || miui?.isNotEmpty() == true
+        } catch (_: Throwable) {
+            android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+                android.os.Build.BRAND.equals("Redmi", ignoreCase = true) ||
+                android.os.Build.BRAND.equals("POCO", ignoreCase = true)
+        }
+    }
+
+    /**
+     * HyperOS on portrait phones scales freeform tasks by ~0.70x around (left, top),
+     * while keeping the app's logical layout width/height equal to the unscaled task bounds.
+     * - If launchBounds is null, HyperOS defaults to a tiny 584x1200 (sw180dp) box!
+     * - If launchBounds is too small (e.g. 80% of sw), the app is squeezed and shifted top-left.
+     * So on HyperOS portrait phones we pass full phone width (fw = sw, ~sw369dp) x generous height
+     * (fh = 0.80 * sh), and position (left, top) using the visual scaled size (fw * 0.70, fh * 0.70).
+     */
     fun computeFreeformBounds(
         ctx: Context,
         alignLeft: Boolean = false,
@@ -269,6 +291,34 @@ object DeepSeekSender {
         val isTablet = smallestWidthDp >= 600f
         val isLandscape = sw > sh
 
+        val effectiveDock = if (dockMode == Prefs.DOCK_AUTO) {
+            when {
+                !isTablet && !isLandscape -> Prefs.DOCK_CENTER
+                alignLeft -> Prefs.DOCK_LEFT
+                else -> Prefs.DOCK_RIGHT
+            }
+        } else {
+            dockMode
+        }
+
+        val marginX = (sw * 0.025f).toInt().coerceIn((12f * density).toInt(), (36f * density).toInt())
+
+        // HyperOS / MIUI portrait phone: compensate for ~0.70x visual scale anchored at (left, top)
+        if (!isTablet && !isLandscape && isXiaomiOs()) {
+            val scale = 0.70f
+            val fw = sw
+            val fh = (sh * 0.80f).toInt().coerceIn((sw * 1.45f).toInt(), usableH)
+            val visW = (fw * scale).toInt()
+            val visH = (fh * scale).toInt()
+            val left = when (effectiveDock) {
+                Prefs.DOCK_LEFT -> marginX
+                Prefs.DOCK_RIGHT -> (sw - visW - marginX).coerceAtLeast(0)
+                else -> ((sw - visW) / 2).coerceAtLeast(0)
+            }
+            val top = safeTop + ((usableH - visH) * 0.42f).toInt().coerceAtLeast(0)
+            return Rect(left, top, left + fw, top + fh)
+        }
+
         val fw: Int
         val fh: Int
         when {
@@ -281,8 +331,8 @@ object DeepSeekSender {
                 fh = (fw * 16f / 9f).toInt().coerceAtMost((usableH * 0.64f).toInt())
             }
             !isTablet && !isLandscape -> {
-                fw = (sw * 0.80f).toInt()
-                fh = (fw * 16f / 9f).toInt().coerceAtMost((usableH * 0.66f).toInt())
+                fw = (sw * 0.84f).toInt()
+                fh = (fw * 16f / 9f).toInt().coerceAtMost((usableH * 0.70f).toInt())
             }
             else -> {
                 fh = (usableH * 0.86f).toInt()
@@ -290,17 +340,6 @@ object DeepSeekSender {
             }
         }
 
-        val effectiveDock = if (dockMode == Prefs.DOCK_AUTO) {
-            when {
-                !isTablet && !isLandscape -> Prefs.DOCK_CENTER
-                alignLeft -> Prefs.DOCK_LEFT
-                else -> Prefs.DOCK_RIGHT
-            }
-        } else {
-            dockMode
-        }
-
-        val marginX = (sw * 0.025f).toInt().coerceIn((12f * density).toInt(), (36f * density).toInt())
         val left = when (effectiveDock) {
             Prefs.DOCK_CENTER -> ((sw - fw) / 2).coerceAtLeast(0)
             Prefs.DOCK_LEFT -> marginX
@@ -317,19 +356,21 @@ object DeepSeekSender {
     }
 
     /**
-     * Custom launchBounds should NOT be forced on portrait phones (or when centered):
-     * HyperOS scales custom phone freeform bounds by ~0.7x around (left, top), causing the window
-     * to appear shrunk, left-shifted, and cramped. Omitting launchBounds lets the OEM use its
-     * native per-device size, freeformScale, and centered position.
+     * Always pass explicit bounds when using HyperOS (otherwise HyperOS phones fall back to a
+     * broken 584x1200 / sw180dp default box). Only omit bounds on non-Xiaomi portrait phones
+     * when centered.
      */
     fun shouldUseCustomBounds(ctx: Context, dockMode: Int = Prefs.DOCK_AUTO): Boolean {
-        if (dockMode == Prefs.DOCK_CENTER) return false
         val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val b = wm.currentWindowMetrics.bounds
         val density = ctx.resources.displayMetrics.density.coerceAtLeast(1f)
         val smallestWidthDp = minOf(b.width(), b.height()) / density
         val isTablet = smallestWidthDp >= 600f
         val isLandscape = b.width() > b.height()
+        if (!isTablet && !isLandscape && isXiaomiOs()) {
+            return true
+        }
+        if (dockMode == Prefs.DOCK_CENTER) return false
         return isTablet || isLandscape
     }
 
