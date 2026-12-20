@@ -14,7 +14,11 @@ object ScreenCapturer {
     private val bg = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
-    fun capture(svc: AccessibilityService, cb: (Bitmap?) -> Unit) {
+    fun capture(
+        svc: AccessibilityService,
+        allowRootFallback: Boolean = true,
+        cb: (Bitmap?) -> Unit
+    ) {
         try {
             svc.takeScreenshot(
                 Display.DEFAULT_DISPLAY,
@@ -38,18 +42,20 @@ object ScreenCapturer {
                         }
                         if (soft != null) {
                             cb(soft)
-                        } else {
+                        } else if (allowRootFallback) {
                             fallbackRootCapture(cb)
+                        } else {
+                            cb(null)
                         }
                     }
 
                     override fun onFailure(errorCode: Int) {
-                        fallbackRootCapture(cb)
+                        if (allowRootFallback) fallbackRootCapture(cb) else cb(null)
                     }
                 }
             )
         } catch (_: Throwable) {
-            fallbackRootCapture(cb)
+            if (allowRootFallback) fallbackRootCapture(cb) else cb(null)
         }
     }
 

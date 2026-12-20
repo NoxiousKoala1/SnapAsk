@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import kotlin.math.abs
@@ -69,11 +70,25 @@ class BubbleController(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             val b = wm.currentWindowMetrics.bounds
-            val savedX = prefs.bubbleX
-            val savedY = prefs.bubbleY
-            x = if (savedX == Int.MIN_VALUE) b.width() - viewSizePx else savedX
-            y = if (savedY == Int.MIN_VALUE) (b.height() * 0.45f).toInt() else savedY
-            clampToBounds(this, b.width(), b.height())
+            val ins = safeInsets()
+            val edgePad = dp(2f).toInt()
+            val minY = ins.top.coerceAtLeast(dp(24f).toInt())
+            val maxY = (b.height() - viewSizePx - ins.bottom.coerceAtLeast(dp(16f).toInt())).coerceAtLeast(minY)
+            // One-time migration from legacy absolute coordinates
+            val legacyX = prefs.bubbleX
+            val legacyY = prefs.bubbleY
+            if (legacyX != Int.MIN_VALUE && legacyY != Int.MIN_VALUE) {
+                prefs.bubbleOnLeft = (legacyX + viewSizePx / 2) < (b.width() / 2)
+                prefs.bubbleYRatio = (legacyY.toFloat() / b.height().coerceAtLeast(1).toFloat()).coerceIn(0.05f, 0.92f)
+                prefs.bubbleX = Int.MIN_VALUE
+                prefs.bubbleY = Int.MIN_VALUE
+            }
+            x = if (prefs.bubbleOnLeft) {
+                ins.left + edgePad
+            } else {
+                (b.width() - viewSizePx - ins.right - edgePad).coerceAtLeast(0)
+            }
+            y = (b.height() * prefs.bubbleYRatio).toInt().coerceIn(minY, maxY)
         }
 
         setupTouch()
@@ -106,8 +121,11 @@ class BubbleController(
                     }
                     if (dragging) {
                         val b = wm.currentWindowMetrics.bounds
+                        val ins = safeInsets()
+                        val minY = ins.top.coerceAtLeast(dp(24f).toInt())
+                        val maxY = (b.height() - viewSizePx - ins.bottom.coerceAtLeast(dp(16f).toInt())).coerceAtLeast(minY)
                         params.x = (startX + dx.toInt()).coerceIn(-dp(4f).toInt(), b.width() - viewSizePx + dp(4f).toInt())
-                        params.y = (startY + dy.toInt()).coerceIn(dp(24f).toInt(), b.height() - viewSizePx - dp(16f).toInt())
+                        params.y = (startY + dy.toInt()).coerceIn(minY, maxY)
                         safeUpdate()
                     }
                     true
@@ -174,8 +192,18 @@ class BubbleController(
     fun onConfigurationChanged() {
         if (!attached) return
         val b = wm.currentWindowMetrics.bounds
-        clampToBounds(params, b.width(), b.height())
-        snapToEdge()
+        val ins = safeInsets()
+        val edgePad = dp(2f).toInt()
+        val minY = ins.top.coerceAtLeast(dp(24f).toInt())
+        val maxY = (b.height() - viewSizePx - ins.bottom.coerceAtLeast(dp(16f).toInt())).coerceAtLeast(minY)
+        snapAnim?.cancel()
+        params.x = if (prefs.bubbleOnLeft) {
+            ins.left + edgePad
+        } else {
+            (b.width() - viewSizePx - ins.right - edgePad).coerceAtLeast(0)
+        }
+        params.y = (b.height() * prefs.bubbleYRatio).toInt().coerceIn(minY, maxY)
+        safeUpdate()
     }
 
     fun isOnLeftSide(): Boolean {
@@ -184,24 +212,27 @@ class BubbleController(
         return center < b.width() / 2
     }
 
-    private fun clampToBounds(p: WindowManager.LayoutParams, w: Int, h: Int) {
-        val marginY = dp(24f).toInt()
-        val maxY = (h - viewSizePx - dp(16f).toInt()).coerceAtLeast(marginY)
-        p.y = p.y.coerceIn(marginY, maxY)
-        val center = p.x + viewSizePx / 2
-        p.x = if (center < w / 2) dp(2f).toInt() else (w - viewSizePx - dp(2f).toInt()).coerceAtLeast(0)
+    private fun safeInsets(): android.graphics.Insets {
+        return wm.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.statusBars() or
+                WindowInsets.Type.navigationBars() or
+                WindowInsets.Type.displayCutout()
+        )
     }
 
     private fun snapToEdge() {
         val b = wm.currentWindowMetrics.bounds
-        val marginY = dp(24f).toInt()
-        val maxY = (b.height() - viewSizePx - dp(16f).toInt()).coerceAtLeast(marginY)
-        params.y = params.y.coerceIn(marginY, maxY)
+        val ins = safeInsets()
+        val edgePad = dp(2f).toInt()
+        val minY = ins.top.coerceAtLeast(dp(24f).toInt())
+        val maxY = (b.height() - viewSizePx - ins.bottom.coerceAtLeast(dp(16f).toInt())).coerceAtLeast(minY)
+        params.y = params.y.coerceIn(minY, maxY)
 
-        val targetX = if (params.x + viewSizePx / 2 < b.width() / 2) {
-            dp(2f).toInt()
+        val onLeft = params.x + viewSizePx / 2 < b.width() / 2
+        val targetX = if (onLeft) {
+            ins.left + edgePad
         } else {
-            (b.width() - viewSizePx - dp(2f).toInt()).coerceAtLeast(0)
+            (b.width() - viewSizePx - ins.right - edgePad).coerceAtLeast(0)
         }
         val fromX = params.x
         snapAnim?.cancel()
@@ -214,8 +245,8 @@ class BubbleController(
             }
             start()
         }
-        prefs.bubbleX = targetX
-        prefs.bubbleY = params.y
+        prefs.bubbleOnLeft = onLeft
+        prefs.bubbleYRatio = (params.y.toFloat() / b.height().coerceAtLeast(1).toFloat()).coerceIn(0.05f, 0.92f)
     }
 
     private fun safeUpdate() {

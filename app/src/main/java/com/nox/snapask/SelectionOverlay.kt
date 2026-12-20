@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -41,7 +42,13 @@ class SelectionOverlay(
 
     fun show() {
         if (attached) return
-        val bounds = wm.currentWindowMetrics.bounds
+        val metrics = wm.currentWindowMetrics
+        val bounds = metrics.bounds
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+        )
+        val safeTop = insets.top.coerceAtLeast(dp(24f).toInt())
+        val isNarrow = (bounds.width() / density) < 420f
         val container = object : FrameLayout(context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
@@ -62,7 +69,7 @@ class SelectionOverlay(
             )
         )
 
-        val toolbar = buildToolbar()
+        val toolbar = buildToolbar(isNarrow)
         container.addView(
             toolbar,
             FrameLayout.LayoutParams(
@@ -70,7 +77,9 @@ class SelectionOverlay(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             ).apply {
-                topMargin = dp(40f).toInt()
+                topMargin = safeTop + dp(12f).toInt()
+                leftMargin = dp(12f).toInt()
+                rightMargin = dp(12f).toInt()
             }
         )
 
@@ -128,7 +137,7 @@ class SelectionOverlay(
         root = null
     }
 
-    private fun buildToolbar(): LinearLayout {
+    private fun buildToolbar(isNarrow: Boolean): LinearLayout {
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -136,15 +145,20 @@ class SelectionOverlay(
                 setColor(Color.argb(215, 22, 28, 42))
                 cornerRadius = dp(24f)
             }
-            setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt())
+            setPadding(dp(if (isNarrow) 12f else 16f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt())
             elevation = dp(6f)
         }
 
         val hint = TextView(context).apply {
-            text = if (releaseToSend) "拖动框选题目，松手发送" else "拖动框选题目"
+            text = when {
+                isNarrow && releaseToSend -> "框选题目，松手发送"
+                isNarrow -> "框选题目"
+                releaseToSend -> "拖动框选题目，松手发送"
+                else -> "拖动框选题目"
+            }
             setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(0, 0, dp(12f).toInt(), 0)
+            textSize = if (isNarrow) 12f else 13f
+            setPadding(0, 0, dp(10f).toInt(), 0)
         }
         bar.addView(hint)
 

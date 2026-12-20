@@ -4,11 +4,10 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.provider.Settings
-import android.view.WindowManager
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 object RootShell {
 
@@ -152,51 +151,19 @@ object RootShell {
         return parseTaskInfo(out, pkg)
     }
 
-    fun resizeTaskPreservingSize(ctx: Context, info: TaskInfo, alignLeft: Boolean): Boolean {
-        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val screen = wm.currentWindowMetrics.bounds
-        val screenW = screen.width().coerceAtLeast(1)
-        val screenH = screen.height().coerceAtLeast(1)
-
-        var curW = info.r - info.l
-        var curH = info.b - info.t
-        var targetT = info.t
-        if (curW < 400 || curW >= (screenW * 0.85f).toInt() || curH < 400 || curH > screenH) {
-            if (screenW > screenH) {
-                curH = (screenH * 0.87f).toInt().coerceAtLeast(900)
-                curW = (curH * 9f / 16f).toInt().coerceIn(600, (screenW * 0.42f).toInt())
-            } else {
-                curW = (screenW * 0.72f).toInt().coerceAtLeast(540)
-                curH = (screenH * 0.65f).toInt().coerceAtLeast(800)
-            }
-            targetT = (screenH - curH) / 2
-        }
-
-        val marginX = (screenW * 0.02f).toInt().coerceIn(36, 80)
-        val newL: Int
-        val newR: Int
-        if (alignLeft) {
-            newL = marginX
-            newR = (newL + curW).coerceAtMost(screenW)
-        } else {
-            newR = (screenW - marginX).coerceAtLeast(curW)
-            newL = (newR - curW).coerceAtLeast(0)
-        }
-        val newT = targetT.coerceIn(48, (screenH - curH).coerceAtLeast(48))
-        val newB = (newT + curH).coerceAtMost(screenH)
-
-        if (abs(info.l - newL) <= 24 && abs(info.t - newT) <= 24) {
-            return true
-        }
-        val (code, _) = exec("cmd activity task resize ${info.taskId} $newL $newT $newR $newB", 4)
+    fun resizeTaskToRect(taskId: Int, rect: Rect): Boolean {
+        val (code, _) = exec(
+            "cmd activity task resize $taskId ${rect.left} ${rect.top} ${rect.right} ${rect.bottom}",
+            4
+        )
         return code == 0
     }
 
     /**
      * Fallback: launches or converts the target package's main task into Freeform (small-window) mode
-     * (WINDOWING_MODE_FREEFORM = 5) via root shell, then docks it to the left or right side.
+     * (WINDOWING_MODE_FREEFORM = 5) via root shell, then resizes it to the exact targetRect.
      */
-    fun launchPackageInFreeform(ctx: Context, pkg: String, alignLeft: Boolean = false): Boolean {
+    fun launchPackageInFreeform(ctx: Context, pkg: String, targetRect: Rect): Boolean {
         val comp = ctx.packageManager.getLaunchIntentForPackage(pkg)?.component ?: return false
         val flat = comp.flattenToShortString()
         if (!SAFE_COMPONENT_REGEX.matches(flat)) return false
@@ -217,7 +184,7 @@ object RootShell {
         }
 
         if (taskInfo != null) {
-            resizeTaskPreservingSize(ctx, taskInfo, alignLeft)
+            resizeTaskToRect(taskInfo.taskId, targetRect)
         }
         return true
     }

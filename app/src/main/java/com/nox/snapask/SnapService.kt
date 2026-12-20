@@ -67,6 +67,25 @@ class SnapService : AccessibilityService() {
 
     fun isBubbleOnLeft(): Boolean = ::bubble.isInitialized && bubble.isOnLeftSide()
 
+    fun isPackageWindowVisible(pkg: String): Boolean {
+        try {
+            val active = rootInActiveWindow
+            if (active != null && active.packageName?.toString() == pkg) return true
+        } catch (_: Throwable) {
+        }
+        try {
+            val wins = windows
+            if (wins != null) {
+                for (w in wins) {
+                    val r = w.root ?: continue
+                    if (r.packageName?.toString() == pkg) return true
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return false
+    }
+
     fun startCapture() {
         main.post {
             if (busy || !::bubble.isInitialized) return@post
@@ -77,9 +96,9 @@ class SnapService : AccessibilityService() {
             autoSender.cancel()
             bubble.hideTemporarily()
             main.postDelayed({
-                ScreenCapturer.capture(this) { bmp ->
+                ScreenCapturer.capture(this, allowRootFallback = prefs.rootEnhanceEnabled) { bmp ->
                     if (bmp == null) {
-                        Toast.makeText(this, "截图失败，请检查 Root 或无障碍权限", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "截图失败，请检查无障碍权限是否正常", Toast.LENGTH_SHORT).show()
                         bubble.restoreAfterCapture()
                         busy = false
                         return@capture

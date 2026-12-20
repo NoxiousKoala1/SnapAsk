@@ -1,8 +1,8 @@
 # 框题搜（SnapAsk）
 
 <p>
-  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.2"><img alt="Release" src="https://img.shields.io/badge/Release-v1.2-4D6BFE?style=flat-square" /></a>
-  <img alt="APK Size" src="https://img.shields.io/badge/APK-~110%20KB-12B76A?style=flat-square" />
+  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.3"><img alt="Release" src="https://img.shields.io/badge/Release-v1.3-4D6BFE?style=flat-square" /></a>
+  <img alt="APK Size" src="https://img.shields.io/badge/APK-~116%20KB-12B76A?style=flat-square" />
   <img alt="Platform" src="https://img.shields.io/badge/Android-11%2B%20%7C%20HyperOS-3A56E8?style=flat-square" />
   <img alt="Dependencies" src="https://img.shields.io/badge/Dependencies-Zero-667085?style=flat-square" />
 </p>
@@ -11,8 +11,24 @@
 
 ![框题搜使用流程](docs/images/hero-workflow.png)
 
-- **APK 体积**：约 110 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
+- **APK 体积**：约 116 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
 - **低资源占用**：所有功能运行在一个 `AccessibilityService`（`SnapService`）内，使用 `TYPE_ACCESSIBILITY_OVERLAY` 窗口，**无需悬浮窗权限、无前台服务、无常驻通知**；仅在发起发送后的最多 20 秒内每 300ms 轮询一次 DeepSeek 界面，空闲时 CPU 占用为 0。
+
+---
+
+## Root 与免 Root 功能对比（v1.3 新增独立开关）
+
+没有 Root 权限也可以完整使用全部核心功能；有 Root 的设备可在设置页「**启用 Root 增强功能**」中按需开启或关闭。
+
+| 功能 | 免 Root（标准模式） | Root（增强模式） |
+| --- | :---: | :---: |
+| 悬浮球框选截屏（`takeScreenshot`） | ✅ | ✅（失败时 `screencap` 兜底） |
+| 分享至 DeepSeek 并自动发送 | ✅ | ✅ |
+| 小窗模式直接拉起（支持竖屏/横屏/手机适配） | ✅（视机型支持） | ✅（命令兜底） |
+| 小窗显示位置设置（智能跟随/居中/靠左/靠右） | ✅ | ✅ |
+| 已有小窗跨侧自动平移 / 旋转后自动调整尺寸 | — | ✅ |
+| 在最近任务中隐藏 | ✅ | ✅ |
+| 一键开启无障碍与静默防掉线 | —（手动开启） | ✅ |
 
 ---
 
@@ -55,9 +71,11 @@ flowchart LR
    - 使用系统分享（`ACTION_SEND`，`image/png`）配合内置只读 `ShotProvider` 将裁剪截图安全传给 DeepSeek（`com.deepseek.chat.ShareProxyActivity`），并附带自定义提示语（`EXTRA_TEXT`）。
    - **实测行为（DeepSeek versionCode 309）**：若 DeepSeek 当前处于某个对话中，分享图片会**直接发送到当前对话**；若 DeepSeek 未打开/无当前对话（冷启动），则会**新建对话**并解答。
    - 缓存目录 `cache/shots/` 仅保留最近 3 张临时截图；若目标应用不支持直接分享，则自动回退保存到相册 `Pictures/框题搜/`。
-4. **小窗模式打开 DeepSeek（v1.1 新增，v1.2 升级左右直接弹出）**：
-   - 开启后，无论是冷启动还是 DeepSeek 原本处于全屏后台，都会通过 `ActivityOptions`（`android:activity.launchBounds`、`android.activity.windowingMode=5`、`key_miui_config_flag=2`）直接以 **HyperOS 原生悬浮小窗**在目标侧拉起并发送题目，不会先从屏幕中间弹出再跳转，也不会遮挡当前正在书写的笔记或试卷。
-   - **触发侧自动停靠（v1.2）**：**左侧触发 → 小窗直接出现在屏幕左侧**，**右侧触发 → 小窗直接出现在屏幕右侧**；若 DeepSeek 已在另一侧以小窗打开，则在发送前自动通过 Root（`cmd activity task resize`）平移到对应一侧（保留原有尺寸与纵向位置）。
+4. **小窗模式打开 DeepSeek（v1.3 完善竖屏/手机端与免 Root）**：
+   - 开启后，无论是冷启动还是 DeepSeek 原本处于全屏后台，都会通过 `ActivityOptions`（`android:activity.launchBounds`、`android.activity.windowingMode=5`、`key_miui_config_flag=2`）直接以原生悬浮小窗拉起并发送题目，**免 Root 可直接运行**。
+   - **平板/手机与横竖屏自适应（v1.3）**：按 `smallestWidthDp` 与系统状态栏/挖孔/导航栏安全区动态计算 9:16 小窗尺寸——修复平板竖屏小窗过大的问题，并在设置中新增「**小窗显示位置**」选项（**智能跟随：平板左右 / 手机居中**、**始终居中**、**始终靠左**、**始终靠右**）。
+   - **悬浮球与框选栏安全区适配（v1.3）**：悬浮球改为按左右边与纵向比例记忆位置，横竖屏切换不再跑偏；框选顶部工具栏自动避开手机挖孔/状态栏并适配窄屏宽度。
+   - 若开启 Root 增强且 DeepSeek 已在另一侧以小窗打开，发送前会自动平移至对应一侧并按当前方向修正尺寸。
    - 自动发送模块支持跨多窗口（`AccessibilityService.getWindows()`）检索小窗节点，即使底层笔记应用处于焦点状态也能准确点击发送。
 5. **在最近任务中隐藏（v1.1 新增）**：
    - 可随时动态开启 / 关闭（`AppTask.setExcludeFromRecents`），开启后在系统最近任务列表中隐藏「框题搜」卡片，切换应用更清爽且避免误划掉。
@@ -68,14 +86,13 @@ flowchart LR
 
 ---
 
-## 安装与首次设置（HyperOS + KernelSU）
+## 安装与首次设置
 
-1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.2.apk` 并安装。
-2. 打开 **KernelSU 管理器** → 超级用户 → 为「**框题搜**」授予 Root 权限。
-3. 打开「框题搜」，点击「**Root 一键开启**」无障碍服务。
-   - 该操作会同时自动授予 `WRITE_SECURE_SETTINGS`（后续开机或服务意外关闭时可静默恢复）和 MIUI/HyperOS 后台弹出界面权限（`appops 10021 allow`）。
-4. 在 App 内点击「打开设置」检查 HyperOS 权限：建议允许「**后台弹出界面**」，省电策略改为「**无限制**」。
-5. **第一次框选发送时**，HyperOS 会弹出系统关联启动确认框「`框题搜 想要打开 DeepSeek，是否允许？`」，请选择「**始终允许**」。
+1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.3.apk` 并安装。
+2. **无 Root 用户**：打开「框题搜」→ 点击「**去系统设置**」手动开启「框题搜」无障碍服务即可直接使用。
+3. **Root 用户（可选）**：在 KernelSU / Magisk 中为「框题搜」授予超级用户权限后，点击「**Root 一键开启**」无障碍服务（同时自动授予 `WRITE_SECURE_SETTINGS` 与后台弹出界面权限）。
+4. 在 App 内点击「打开设置」检查「后台弹出与省电权限」：建议允许「**后台弹出界面**」，省电策略改为「**无限制**」。
+5. **第一次框选发送时**，部分系统（如 HyperOS）会弹出关联启动确认框「`框题搜 想要打开 DeepSeek，是否允许？`」，请选择「**始终允许**」。
 
 ---
 
