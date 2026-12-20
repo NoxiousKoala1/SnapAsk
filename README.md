@@ -1,8 +1,8 @@
 # 框题搜（SnapAsk）
 
 <p>
-  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.3"><img alt="Release" src="https://img.shields.io/badge/Release-v1.3-4D6BFE?style=flat-square" /></a>
-  <img alt="APK Size" src="https://img.shields.io/badge/APK-~116%20KB-12B76A?style=flat-square" />
+  <a href="https://github.com/NoxiousKoala1/SnapAsk/releases/tag/v1.3.1"><img alt="Release" src="https://img.shields.io/badge/Release-v1.3.1-4D6BFE?style=flat-square" /></a>
+  <img alt="APK Size" src="https://img.shields.io/badge/APK-~117%20KB-12B76A?style=flat-square" />
   <img alt="Platform" src="https://img.shields.io/badge/Android-11%2B%20%7C%20HyperOS-3A56E8?style=flat-square" />
   <img alt="Dependencies" src="https://img.shields.io/badge/Dependencies-Zero-667085?style=flat-square" />
 </p>
@@ -11,7 +11,7 @@
 
 ![框题搜使用流程](docs/images/hero-workflow.png)
 
-- **APK 体积**：约 116 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
+- **APK 体积**：约 117 KB（纯原生 View + Kotlin，无 AndroidX 及任何第三方依赖，Release 开启 R8 混淆与资源裁剪）
 - **低资源占用**：所有功能运行在一个 `AccessibilityService`（`SnapService`）内，使用 `TYPE_ACCESSIBILITY_OVERLAY` 窗口，**无需悬浮窗权限、无前台服务、无常驻通知**；仅在发起发送后的最多 20 秒内每 300ms 轮询一次 DeepSeek 界面，空闲时 CPU 占用为 0。
 
 ---
@@ -73,7 +73,8 @@ flowchart LR
    - 缓存目录 `cache/shots/` 仅保留最近 3 张临时截图；若目标应用不支持直接分享，则自动回退保存到相册 `Pictures/框题搜/`。
 4. **小窗模式打开 DeepSeek（v1.3 完善竖屏/手机端与免 Root）**：
    - 开启后，无论是冷启动还是 DeepSeek 原本处于全屏后台，都会通过 `ActivityOptions`（`android:activity.launchBounds`、`android.activity.windowingMode=5`、`key_miui_config_flag=2`）直接以原生悬浮小窗拉起并发送题目，**免 Root 可直接运行**。
-   - **平板/手机与横竖屏自适应（v1.3）**：按 `smallestWidthDp` 与系统状态栏/挖孔/导航栏安全区动态计算 9:16 小窗尺寸——修复平板竖屏小窗过大的问题，并在设置中新增「**小窗显示位置**」选项（**智能跟随：平板左右 / 手机居中**、**始终居中**、**始终靠左**、**始终靠右**）。
+   - **分屏智能保留（v1.3.1）**：若检测到 DeepSeek 与笔记等应用已处于**上下分屏或左右分屏**状态，即使开启了小窗模式也会直接将图片发送到原分屏窗口，不会把分屏破坏拉成小窗（免 Root 与 Root 均支持）。
+   - **平板/手机与横竖屏自适应（v1.3.1）**：平板与横屏支持 9:16 左右停靠小窗；**竖屏手机与「始终居中」模式不强制覆盖 `launchBounds`**，交由系统使用原生比例与居中位置，避免部分 ROM（如 HyperOS）对自定义小窗坐标二次缩放导致的缩小、偏左与遮挡问题。
    - **悬浮球与框选栏安全区适配（v1.3）**：悬浮球改为按左右边与纵向比例记忆位置，横竖屏切换不再跑偏；框选顶部工具栏自动避开手机挖孔/状态栏并适配窄屏宽度。
    - 若开启 Root 增强且 DeepSeek 已在另一侧以小窗打开，发送前会自动平移至对应一侧并按当前方向修正尺寸。
    - 自动发送模块支持跨多窗口（`AccessibilityService.getWindows()`）检索小窗节点，即使底层笔记应用处于焦点状态也能准确点击发送。
@@ -88,7 +89,7 @@ flowchart LR
 
 ## 安装与首次设置
 
-1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.3.apk` 并安装。
+1. 从 [GitHub Releases](https://github.com/NoxiousKoala1/SnapAsk/releases) 下载最新的 `SnapAsk-v1.3.1.apk` 并安装。
 2. **无 Root 用户**：打开「框题搜」→ 点击「**去系统设置**」手动开启「框题搜」无障碍服务即可直接使用。
 3. **Root 用户（可选）**：在 KernelSU / Magisk 中为「框题搜」授予超级用户权限后，点击「**Root 一键开启**」无障碍服务（同时自动授予 `WRITE_SECURE_SETTINGS` 与后台弹出界面权限）。
 4. 在 App 内点击「打开设置」检查「后台弹出与省电权限」：建议允许「**后台弹出界面**」，省电策略改为「**无限制**」。

@@ -67,6 +67,34 @@ class SnapService : AccessibilityService() {
 
     fun isBubbleOnLeft(): Boolean = ::bubble.isInitialized && bubble.isOnLeftSide()
 
+    fun isPackageInSplitScreen(pkg: String): Boolean {
+        try {
+            val wins = windows ?: return false
+            val bounds = wm.currentWindowMetrics.bounds
+            val sw = bounds.width().coerceAtLeast(1)
+            val sh = bounds.height().coerceAtLeast(1)
+            val partialPackages = mutableSetOf<String>()
+            var targetPartial = false
+            val r = Rect()
+            for (w in wins) {
+                if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                val root = w.root ?: continue
+                val wPkg = root.packageName?.toString() ?: continue
+                w.getBoundsInScreen(r)
+                if (r.width() <= 0 || r.height() <= 0) continue
+                val isPartial = r.width() < (sw * 0.94f) || r.height() < (sh * 0.94f)
+                if (isPartial) {
+                    partialPackages.add(wPkg)
+                    if (wPkg == pkg) targetPartial = true
+                }
+            }
+            // In split-screen, at least 2 distinct visible app windows occupy partial screen panes
+            return targetPartial && partialPackages.size >= 2
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+
     fun isPackageWindowVisible(pkg: String): Boolean {
         try {
             val active = rootInActiveWindow

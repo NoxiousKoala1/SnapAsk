@@ -251,7 +251,8 @@ class MainActivity : Activity() {
             if (prefs.openInSmallWindow) {
                 val alignLeft = SnapService.instance?.isBubbleOnLeft() ?: false
                 val dockMode = prefs.smallWindowDockMode
-                val targetRect = DeepSeekSender.computeFreeformBounds(this, alignLeft, dockMode)
+                val useCustom = DeepSeekSender.shouldUseCustomBounds(this, dockMode)
+                val targetRect = if (useCustom) DeepSeekSender.computeFreeformBounds(this, alignLeft, dockMode) else null
                 val opts = DeepSeekSender.buildFreeformOptions(this, alignLeft, dockMode)
                 moveTaskToBack(true)
                 var directOk = false

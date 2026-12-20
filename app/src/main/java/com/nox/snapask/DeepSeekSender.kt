@@ -97,98 +97,129 @@ object DeepSeekSender {
 
         var sendOptions: Bundle? = null
         if (smallWindow) {
-            val targetRect = computeFreeformBounds(ctx, alignLeft, dockMode)
-            val freeformBundle = buildFreeformOptions(ctx, alignLeft, dockMode)
-            sendOptions = freeformBundle
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val screenBounds = wm.currentWindowMetrics.bounds
+            val sw = screenBounds.width().coerceAtLeast(1)
+            val sh = screenBounds.height().coerceAtLeast(1)
 
-            if (useRoot) {
-                val existing = RootShell.inspectTaskState(dsPkg)
-                if (existing != null && existing.isFreeform) {
-                    // Already in freeform: reposition/resize if side or orientation size changed
-                    val curW = existing.r - existing.l
-                    if (abs(existing.l - targetRect.left) > 36 ||
-                        abs(curW - targetRect.width()) > 160
-                    ) {
-                        RootShell.resizeTaskToRect(existing.taskId, targetRect)
-                    }
-                    sendOptions = null
-                } else {
-                    // Cold start or existing fullscreen task: launch MainActivity directly into freeform
-                    val mainLaunch = ctx.packageManager.getLaunchIntentForPackage(dsPkg)?.apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    var startedDirect = false
-                    if (mainLaunch != null && freeformBundle != null) {
-                        try {
-                            ctx.startActivity(mainLaunch, freeformBundle)
-                            startedDirect = true
-                        } catch (_: Throwable) {
-                        }
-                    }
-                    if (startedDirect) {
-                        var freeformReady = false
-                        var sawRoot = existing != null
-                        for (i in 0 until 10) {
-                            try {
-                                Thread.sleep(60)
-                            } catch (_: InterruptedException) {
-                                break
-                            }
-                            val state = RootShell.inspectTaskState(dsPkg)
-                            if (state != null) {
-                                sawRoot = true
-                                if (state.isFreeform) {
-                                    freeformReady = true
-                                    break
-                                }
-                            } else if (!sawRoot && i >= 3) {
-                                freeformReady = true
-                                break
-                            }
-                        }
-                        if (!freeformReady) {
-                            RootShell.launchPackageInFreeform(ctx, dsPkg, targetRect)
-                            try {
-                                Thread.sleep(100)
-                            } catch (_: InterruptedException) {
-                            }
-                            sendOptions = null
-                        }
-                    } else {
-                        val rootOk = RootShell.launchPackageInFreeform(ctx, dsPkg, targetRect)
-                        if (rootOk) {
-                            try {
-                                Thread.sleep(100)
-                            } catch (_: InterruptedException) {
-                            }
-                            sendOptions = null
-                        }
-                    }
-                }
+            // 1. If DeepSeek is already in split-screen (top/bottom or left/right), keep it in split-screen!
+            val a11ySplit = SnapService.instance?.isPackageInSplitScreen(dsPkg) == true
+            val existing = if (useRoot) RootShell.inspectTaskState(dsPkg) else null
+            val rootSplit = existing != null && (
+                existing.isSplitScreen || (
+                    !existing.isFreeform &&
+                        existing.isVisible &&
+                        ((existing.r - existing.l) < (sw * 0.92f) || (existing.b - existing.t) < (sh * 0.92f))
+                    )
+                )
+
+            if (a11ySplit || rootSplit) {
+                // Deliver ACTION_SEND directly into the existing split-screen pane without changing window mode
+                sendOptions = null
             } else {
-                // Pure No-Root Standard Mode: never invoke su.
-                val mainLaunch = ctx.packageManager.getLaunchIntentForPackage(dsPkg)?.apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                if (mainLaunch != null && freeformBundle != null) {
-                    try {
-                        ctx.startActivity(mainLaunch, freeformBundle)
-                        try {
-                            Thread.sleep(150)
-                        } catch (_: InterruptedException) {
+                val useCustomBounds = shouldUseCustomBounds(ctx, dockMode)
+                val targetRect = computeFreeformBounds(ctx, alignLeft, dockMode)
+                val freeformBundle = buildFreeformOptions(ctx, alignLeft, dockMode)
+                sendOptions = freeformBundle
+
+                if (useRoot) {
+                    if (existing != null && existing.isFreeform) {
+                        // Already in freeform: only reposition/resize when custom left/right bounds are used
+                        if (useCustomBounds) {
+                            val curW = existing.r - existing.l
+                            if (abs(existing.l - targetRect.left) > 36 ||
+                                abs(curW - targetRect.width()) > 160
+                            ) {
+                                RootShell.resizeTaskToRect(existing.taskId, targetRect)
+                            }
                         }
-                        val svc = SnapService.instance
-                        if (svc != null) {
-                            for (i in 0 until 8) {
-                                if (svc.isPackageWindowVisible(dsPkg)) break
+                        sendOptions = null
+                    } else {
+                        // Cold start or existing fullscreen task: launch MainActivity directly into freeform
+                        val mainLaunch = ctx.packageManager.getLaunchIntentForPackage(dsPkg)?.apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        var startedDirect = false
+                        if (mainLaunch != null && freeformBundle != null) {
+                            try {
+                                ctx.startActivity(mainLaunch, freeformBundle)
+                                startedDirect = true
+                            } catch (_: Throwable) {
+                            }
+                        }
+                        if (startedDirect) {
+                            var freeformReady = false
+                            var sawRoot = existing != null
+                            for (i in 0 until 10) {
                                 try {
                                     Thread.sleep(60)
                                 } catch (_: InterruptedException) {
                                     break
                                 }
+                                val state = RootShell.inspectTaskState(dsPkg)
+                                if (state != null) {
+                                    sawRoot = true
+                                    if (state.isFreeform) {
+                                        freeformReady = true
+                                        break
+                                    }
+                                } else if (!sawRoot && i >= 3) {
+                                    freeformReady = true
+                                    break
+                                }
+                            }
+                            if (!freeformReady) {
+                                RootShell.launchPackageInFreeform(
+                                    ctx,
+                                    dsPkg,
+                                    if (useCustomBounds) targetRect else null
+                                )
+                                try {
+                                    Thread.sleep(100)
+                                } catch (_: InterruptedException) {
+                                }
+                                sendOptions = null
+                            }
+                        } else {
+                            val rootOk = RootShell.launchPackageInFreeform(
+                                ctx,
+                                dsPkg,
+                                if (useCustomBounds) targetRect else null
+                            )
+                            if (rootOk) {
+                                try {
+                                    Thread.sleep(100)
+                                } catch (_: InterruptedException) {
+                                }
+                                sendOptions = null
                             }
                         }
-                    } catch (_: Throwable) {
+                    }
+                } else {
+                    // Pure No-Root Standard Mode: never invoke su.
+                    val mainLaunch = ctx.packageManager.getLaunchIntentForPackage(dsPkg)?.apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (mainLaunch != null && freeformBundle != null) {
+                        try {
+                            ctx.startActivity(mainLaunch, freeformBundle)
+                            try {
+                                Thread.sleep(150)
+                            } catch (_: InterruptedException) {
+                            }
+                            val svc = SnapService.instance
+                            if (svc != null) {
+                                for (i in 0 until 8) {
+                                    if (svc.isPackageWindowVisible(dsPkg)) break
+                                    try {
+                                        Thread.sleep(60)
+                                    } catch (_: InterruptedException) {
+                                        break
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
             }
@@ -285,14 +316,36 @@ object DeepSeekSender {
         return Rect(left, top, right, bottom)
     }
 
+    /**
+     * Custom launchBounds should NOT be forced on portrait phones (or when centered):
+     * HyperOS scales custom phone freeform bounds by ~0.7x around (left, top), causing the window
+     * to appear shrunk, left-shifted, and cramped. Omitting launchBounds lets the OEM use its
+     * native per-device size, freeformScale, and centered position.
+     */
+    fun shouldUseCustomBounds(ctx: Context, dockMode: Int = Prefs.DOCK_AUTO): Boolean {
+        if (dockMode == Prefs.DOCK_CENTER) return false
+        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val b = wm.currentWindowMetrics.bounds
+        val density = ctx.resources.displayMetrics.density.coerceAtLeast(1f)
+        val smallestWidthDp = minOf(b.width(), b.height()) / density
+        val isTablet = smallestWidthDp >= 600f
+        val isLandscape = b.width() > b.height()
+        return isTablet || isLandscape
+    }
+
     fun buildFreeformOptions(
         ctx: Context,
         alignLeft: Boolean = false,
         dockMode: Int = Prefs.DOCK_AUTO
     ): Bundle? {
         return try {
-            val rect = computeFreeformBounds(ctx, alignLeft, dockMode)
-            ActivityOptions.makeBasic().setLaunchBounds(rect).toBundle().apply {
+            val base = if (shouldUseCustomBounds(ctx, dockMode)) {
+                val rect = computeFreeformBounds(ctx, alignLeft, dockMode)
+                ActivityOptions.makeBasic().setLaunchBounds(rect).toBundle()
+            } else {
+                ActivityOptions.makeBasic().toBundle()
+            }
+            base.apply {
                 putInt("android.activity.windowingMode", 5)
                 putInt("key_miui_config_flag", 2)
             }

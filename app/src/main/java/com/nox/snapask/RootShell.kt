@@ -139,6 +139,8 @@ object RootShell {
     data class TaskInfo(
         val taskId: Int,
         val isFreeform: Boolean,
+        val isSplitScreen: Boolean,
+        val isVisible: Boolean,
         val l: Int,
         val t: Int,
         val r: Int,
@@ -161,9 +163,9 @@ object RootShell {
 
     /**
      * Fallback: launches or converts the target package's main task into Freeform (small-window) mode
-     * (WINDOWING_MODE_FREEFORM = 5) via root shell, then resizes it to the exact targetRect.
+     * (WINDOWING_MODE_FREEFORM = 5) via root shell, optionally resizing it to targetRect.
      */
-    fun launchPackageInFreeform(ctx: Context, pkg: String, targetRect: Rect): Boolean {
+    fun launchPackageInFreeform(ctx: Context, pkg: String, targetRect: Rect?): Boolean {
         val comp = ctx.packageManager.getLaunchIntentForPackage(pkg)?.component ?: return false
         val flat = comp.flattenToShortString()
         if (!SAFE_COMPONENT_REGEX.matches(flat)) return false
@@ -173,18 +175,20 @@ object RootShell {
             return false
         }
 
-        val stackText = out.substringAfter("---STACK---", "")
-        var taskInfo = parseTaskInfo(stackText, pkg)
-        if (taskInfo == null) {
-            try {
-                Thread.sleep(120)
-            } catch (_: InterruptedException) {
+        if (targetRect != null) {
+            val stackText = out.substringAfter("---STACK---", "")
+            var taskInfo = parseTaskInfo(stackText, pkg)
+            if (taskInfo == null) {
+                try {
+                    Thread.sleep(120)
+                } catch (_: InterruptedException) {
+                }
+                taskInfo = inspectTaskState(pkg)
             }
-            taskInfo = inspectTaskState(pkg)
-        }
 
-        if (taskInfo != null) {
-            resizeTaskToRect(taskInfo.taskId, targetRect)
+            if (taskInfo != null) {
+                resizeTaskToRect(taskInfo.taskId, targetRect)
+            }
         }
         return true
     }
@@ -192,13 +196,18 @@ object RootShell {
     private fun parseTaskInfo(stackList: String, pkg: String): TaskInfo? {
         val prefix = "$pkg/"
         var currentRootIsFreeform = false
+        var currentRootIsSplit = false
         for (line in stackList.lineSequence()) {
             if (line.startsWith("RootTask ")) {
                 currentRootIsFreeform = false
+                currentRootIsSplit = false
                 continue
             }
-            if (line.contains("mWindowingMode=")) {
+            if (line.contains("mWindowingMode=") || line.contains("mInSplitScreen=")) {
                 currentRootIsFreeform = line.contains("mWindowingMode=freeform")
+                currentRootIsSplit = line.contains("mInSplitScreen=true") ||
+                    line.contains("mWindowingMode=multi-window") ||
+                    line.contains("mWindowingMode=split-screen")
                 continue
             }
             if (!line.contains(prefix)) continue
@@ -208,7 +217,8 @@ object RootShell {
             val t = m.groupValues[3].toIntOrNull() ?: continue
             val r = m.groupValues[4].toIntOrNull() ?: continue
             val b = m.groupValues[5].toIntOrNull() ?: continue
-            return TaskInfo(tid, currentRootIsFreeform, l, t, r, b)
+            val visible = line.contains("visible=true")
+            return TaskInfo(tid, currentRootIsFreeform, currentRootIsSplit, visible, l, t, r, b)
         }
         return null
     }
