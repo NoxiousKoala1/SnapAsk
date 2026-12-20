@@ -7,7 +7,7 @@
   <img alt="Dependencies" src="https://img.shields.io/badge/Dependencies-Zero-667085?style=flat-square" />
 </p>
 
-专为 Android 平板（已在小米平板 6S Pro / HyperOS / KernelSU 实测）设计的超轻量悬浮框题工具。点击悬浮球即可冻结屏幕、框选题目，松手后自动通过系统分享发送给 DeepSeek 客户端并自动点击发送。
+专为 Android 平板与手机（已在小米平板 6S Pro / HyperOS / KernelSU 与小米 15 / HyperOS 4.0 免 Root 环境实测）设计的超轻量悬浮框题工具。点击悬浮球即可冻结屏幕、框选题目，松手后自动通过系统分享发送给 DeepSeek 客户端并自动点击发送。
 
 ![框题搜使用流程](docs/images/hero-workflow.png)
 
@@ -25,6 +25,7 @@
 | 悬浮球框选截屏（`takeScreenshot`） | ✅ | ✅（失败时 `screencap` 兜底） |
 | 分享至 DeepSeek 并自动发送 | ✅ | ✅ |
 | 小窗模式直接拉起（支持竖屏/横屏/手机适配） | ✅（视机型支持） | ✅（命令兜底） |
+| 分屏状态下保留原分屏窗口（不破坏分屏） | ✅ | ✅ |
 | 小窗显示位置设置（智能跟随/居中/靠左/靠右） | ✅ | ✅ |
 | 已有小窗跨侧自动平移 / 旋转后自动调整尺寸 | — | ✅ |
 | 在最近任务中隐藏 | ✅ | ✅ |
@@ -40,9 +41,15 @@
 
 ![HyperOS 小窗模式框题效果](docs/images/freeform-preview.png)
 
+### 手机竖屏小窗实测（免 Root 标准模式）
+
+针对 HyperOS / MIUI 竖屏手机自动补偿系统 `0.70×` 小窗缩放（以小米 15 实测为例），免 Root 下也能稳稳居中弹出、排版清晰且自动点击发送（已去除状态栏，真实手机截图渲染）：
+
+![手机竖屏小窗效果](docs/images/phone-preview.png)
+
 ### 主界面与功能设置
 
-集中展示运行状态、小窗模式开关、最近任务隐藏开关与附带提示语配置（真实平板界面合成，已移除状态栏与悬浮球遮挡）：
+集中展示运行模式、Root 与免 Root 功能说明、小窗模式与显示位置、最近任务隐藏、附带提示语与高级校准配置（真实平板界面合成，已移除状态栏与悬浮球遮挡）：
 
 ![框题搜设置界面](docs/images/settings-ui.png)
 
@@ -54,7 +61,7 @@
 flowchart LR
     A["轻点悬浮球"] --> B["隐藏球体并截屏<br/>(takeScreenshot / Root 兜底)"]
     B --> C["全屏框选与裁剪<br/>(TYPE_ACCESSIBILITY_OVERLAY)"]
-    C --> D["经 ShotProvider 分享至 DeepSeek<br/>(开启小窗则同侧直启 Freeform)"]
+    C --> D["经 ShotProvider 分享至 DeepSeek<br/>(分屏则保留原分屏；否则同侧/居中直启小窗)"]
     D --> E["AutoSender 跨窗口自动点击发送<br/>(最长 20s 轮询，空闲 0 占用)"]
 ```
 
@@ -131,6 +138,30 @@ cd d:\A\AI\projects\APPs\DeepSeekSnap
 ```
 
 产物路径：`app\build\outputs\apk\release\app-release.apk`。
+
+---
+
+## 更新日志
+
+### v1.3.2（2026-12-20）
+- **修复**：补偿 HyperOS / MIUI 竖屏手机系统 `0.70×` 小窗视觉缩放（小米 15 / HyperOS 4.0 / 免 Root 实测），传入完整逻辑宽度并按缩放后视觉尺寸精准居中，彻底解决极小窗（`sw180dp`）、按键重叠与偏左遮挡问题。
+
+### v1.3.1（2026-12-20）
+- **修复**：分屏状态智能保留——检测到 DeepSeek 已与其他应用处于上下或左右分屏（含 HyperOS `SoSc` 分屏）时，直接发送至原分屏窗口，不再将其破坏拉成小窗（免 Root 与 Root 均生效）。
+
+### v1.3（2026-12-20）
+- **新增**：明确区分「免 Root 标准模式」与「Root 增强模式」，新增「**启用 Root 增强功能**」独立开关与功能说明卡片；关闭或未检测到 Root 时不调用 `su` 命令，避免无意义弹窗。
+- **新增**：**小窗显示位置**选项（智能跟随 / 居中 / 靠左 / 靠右）。
+- **优化**：平板竖屏与手机端全面适配——悬浮球改为按左右边与纵向比例记忆位置并避开 `WindowInsets` 安全区；框选顶部工具栏适配挖孔/状态栏与窄屏；设置页智能显示「`Root 一键开启`」或「`去系统设置`」，并将原「HyperOS / MIUI 权限」更名为「后台弹出与省电权限」。
+
+### v1.2
+- **优化**：小窗启动时直接通过 `ActivityOptions`（`launchBounds`、`windowingMode=5`、`key_miui_config_flag=2`）停靠到与悬浮球同侧的左/右侧，消除先居中再平移的闪烁。
+
+### v1.1
+- **新增**：以小窗模式打开 DeepSeek 开关、在最近任务中隐藏开关。
+
+### v1.0
+- 首个可用版本：悬浮球触发框选截屏、系统分享直连 DeepSeek、跨窗口自动点击发送、发送按钮坐标校准、快捷磁贴。
 
 ---
 
